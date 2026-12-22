@@ -452,7 +452,7 @@ function runStylistEngine(prompt) {
 
 export default function MyntraFitLoopApp() {
   const [view, setView] = useState("home");
-  const [userName, setUserName] = useState("Dhruv Dodiya");
+  const [userName, setUserName] = useState("Prit Sondarva");
   const [isSignedIn, setIsSignedIn] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [navSearch, setNavSearch] = useState("");
