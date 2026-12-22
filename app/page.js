@@ -881,9 +881,9 @@ export default function MyntraFitLoopApp() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
           <button type="button" onClick={() => setView("home")} className="flex shrink-0 items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FF3F6C] text-lg font-black text-white">
-              M
+              F
             </span>
-            <span className="text-xl font-extrabold tracking-tight">Myntra</span>
+            <span className="text-xl font-extrabold tracking-tight">FitLoop</span>
           </button>
 
           <form
@@ -2153,7 +2153,7 @@ export default function MyntraFitLoopApp() {
       <footer className="mt-16 border-t border-[#EAEAEC] bg-[#F5F5F6]">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-2">
-            <p className="text-xl font-extrabold text-[#FF3F6C]">Myntra</p>
+            <p className="text-xl font-extrabold text-[#FF3F6C]">FitLoop</p>
             <p className="mt-2 max-w-md text-sm text-[#696E79]">
               Fashion you can pair with confidence and order in the right size, first time.
             </p>
