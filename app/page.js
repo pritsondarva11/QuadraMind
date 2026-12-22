@@ -841,6 +841,15 @@ export default function MyntraFitLoopApp() {
 
   const renderProductCard = (product) => {
     const fit = getProductFit(product, fitProfile);
+        const countOf = (issue) =>
+      sizingIssues.find((r) => r.productId === product.id && r.issue === issue)?.count || 0;
+    const tight = countOf("Too Tight");
+    const loose = countOf("Too Loose");
+    const shift = tight >= 2 && tight > loose ? 1 : loose >= 2 && loose > tight ? -1 : 0;
+    if (shift) {
+      const next = product.sizes.indexOf(fit.size) + shift;
+      fit.size = product.sizes[next] || fit.size;
+    }
     const discount = Math.round(((product.mrp - product.price) / product.mrp) * 100);
     return (
       <article
@@ -860,7 +869,7 @@ export default function MyntraFitLoopApp() {
             <span className="font-normal text-[#696E79]">| {product.ratingCount}</span>
           </span>
           <span className="absolute right-2 top-2 rounded-full bg-[#282C3F]/90 px-2.5 py-1 text-[11px] font-bold text-white">
-            Size {fit.size} · {fit.confidence}%
+                        Size {fit.size} · {fit.confidence}%{shift !== 0 && " · buyer feedback"}
           </span>
         </div>
         <div className="flex flex-1 flex-col p-3">
