@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { loadStore, saveStore } from "./db";
 import {
   ArrowRight,
   BarChart3,
@@ -509,6 +510,27 @@ export default function MyntraFitLoopApp() {
     { productId: "prod-04", productName: "Court Vision Low Everyday Sneakers", issue: "True to Size", count: 2 },
   ]);
 
+    const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    loadStore()
+      .then((data) => {
+        if (data) {
+          setSavedOutfits(data.savedOutfits || []);
+          setOrders(data.orders || []);
+          setSizingIssues(data.sizingIssues || []);
+        }
+        setLoaded(true);
+      })
+      .catch((err) => console.error("Load failed", err));
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    saveStore({ savedOutfits, orders, sizingIssues }).catch((err) =>
+      console.error("Save failed", err)
+    );
+  }, [savedOutfits, orders, sizingIssues, loaded]);
   const dropdownRef = useRef(null);
   const showToast = (msg) => setToast(msg);
 
