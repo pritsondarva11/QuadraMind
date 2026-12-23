@@ -180,7 +180,7 @@ const CATALOG = [
     sizes: ["S", "M", "L", "XL", "XXL"],
     color: "Maroon",
     fitProfile: "Regular",
-    image_url: "https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?w=600&q=80&auto=format&fit=crop",
+        image_url: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 400'><rect width='300' height='400' fill='%23f5f5f6'/><path d='M120 60L90 75L45 200L75 212L105 135L90 350H210L195 135L225 212L255 200L210 75L180 60L150 80Z' fill='%23800020'/><path d='M150 80V190' stroke='%23d4af37' stroke-width='6'/></svg>",
   },
   {
     id: "prod-09",
@@ -320,6 +320,11 @@ const CATALOG = [
   },
 ];
 
+CATALOG.forEach((p) => {
+  if (p.slot === "accessory") p.sizes = ["Free Size"];
+  if (p.slot === "footwear") p.sizes = ["UK 6", "UK 7", "UK 8", "UK 9", "UK 10", "UK 11"];
+});
+
 const titleCase = (s) =>
   s
     .split(/[\s_-]+/)
@@ -366,20 +371,56 @@ function calculateSize(profile) {
   };
 }
 
+// Sample data: how much bigger (+) or smaller (-) each brand's chest runs, in inches.
+const BRAND_OFFSET = {
+  Roadster: 0, "Allen Solly": -1, "Van Heusen": 0, Manyavar: 1,
+  Biba: 0, Zara: -2, "H&M": -1,
+};
+const CHEST = [34, 36, 38, 40, 42, 44];
+
+// Fit Twin: find the size that measures closest to a top the buyer already loves.
+function findFitTwin(product, profile) {
+  const { twinBrand, twinSize } = profile;
+  if (product.slot !== "top" || !twinBrand || !twinSize) return null;
+  const target = CHEST[SIZES.indexOf(twinSize)] + BRAND_OFFSET[twinBrand];
+  const gap = (size) =>
+    Math.abs(CHEST[SIZES.indexOf(size)] + (BRAND_OFFSET[product.brand] || 0) - target);
+  // On a tie the later (larger) size wins.
+  const size = product.sizes.reduce((best, s) => (gap(s) <= gap(best) ? s : best));
+  const confidence = gap(size) === 0 ? 96 : gap(size) === 1 ? 90 : 65;
+  return { size, confidence, twin: `Matched to your ${twinBrand} ${twinSize}` };
+}
+
 function getProductFit(product, profile) {
+  const twin = findFitTwin(product, profile);
+  if (twin) return twin;
+  if (product.slot === "accessory") return { size: "Free Size", confidence: 100 };
+  if (product.slot === "footwear") return { size: `UK ${profile.shoeSize || 8}`, confidence: 90 };
+
+  const isBottom = product.slot === "bottom";
+  const body = Number(isBottom ? profile.waist : profile.chest);
   const base = calculateSize(profile);
-  let confidence = base.confidence;
-  if (product.fitProfile === profile.preferredFit) confidence = Math.min(98, confidence + 2);
-  else if (
-    (product.fitProfile === "Slim" && profile.preferredFit === "Relaxed") ||
-    (product.fitProfile === "Relaxed" && profile.preferredFit === "Slim")
-  ) {
-    confidence = Math.max(78, confidence - 5);
+  let index = SIZES.indexOf(base.recommendedSize);
+  let confidence = base.confidence - 10;
+
+  if (body) {
+    const limits = isBottom ? [28, 30, 32, 34, 36, 38] : [34, 36, 38, 40, 42, 44];
+    index = limits.findIndex((limit) => body <= limit);
+    confidence = 95;
+    if (index === -1) {
+      index = limits.length - 1;
+      confidence = 60;
+    }
+    const roomier =
+      profile.preferredFit === "Relaxed" ||
+      (product.fitProfile === "Slim" && profile.preferredFit !== "Slim");
+    if (roomier) index = Math.min(index + 1, limits.length - 1);
   }
-  const size = product.sizes.includes(base.recommendedSize)
-    ? base.recommendedSize
-    : product.sizes[0] || "M";
-  return { size, confidence };
+
+  const wanted = SIZES[index];
+  if (product.sizes.includes(wanted)) return { size: wanted, confidence };
+  const tooBig = index > SIZES.indexOf(product.sizes[0]);
+  return { size: product.sizes[tooBig ? product.sizes.length - 1 : 0], confidence: 60 };
 }
 
 function runStylistEngine(prompt) {
@@ -631,9 +672,7 @@ export default function MyntraFitLoopApp() {
     setCart((prev) => {
       const next = [...prev];
       for (const product of products) {
-        const chosen = product.sizes.includes(sizeRec.recommendedSize)
-          ? sizeRec.recommendedSize
-          : product.sizes[0] || "M";
+        const chosen = getProductFit(product, fitProfile).size;
         const idx = next.findIndex((i) => i.product.id === product.id && i.size === chosen);
         if (idx >= 0) {
           next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
@@ -825,9 +864,50 @@ export default function MyntraFitLoopApp() {
           </select>
         </div>
       </div>
+      <div className="mt-3 rounded-lg border border-[#FF3F6C] p-3">
+        <p className="text-sm font-bold">Fit Twin: which top already fits you well?</p>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          {[
+            ["twinBrand", "Brand", Object.keys(BRAND_OFFSET)],
+            ["twinSize", "Size", SIZES],
+          ].map(([key, label, options]) => (
+            <select
+              key={key}
+              aria-label={label}
+              value={fitProfile[key] || ""}
+              onChange={(e) => setFitProfile({ ...fitProfile, [key]: e.target.value })}
+              className="rounded-md border border-[#EAEAEC] bg-white px-2.5 py-2 text-sm font-semibold"
+            >
+              <option value="">{label}</option>
+              {options.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          ))}
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-3">
+        {[
+          ["chest", "Chest (inch)"],
+          ["waist", "Waist (inch)"],
+          ["shoeSize", "Shoe size (UK)"],
+        ].map(([key, label]) => (
+          <div key={key}>
+            <label className="block text-xs font-semibold text-[#696E79]">{label}</label>
+            <input
+              type="number"
+              value={fitProfile[key] || ""}
+              onChange={(e) => setFitProfile({ ...fitProfile, [key]: Number(e.target.value) })}
+              className="mt-1 w-full rounded-md border border-[#EAEAEC] px-3 py-2 text-sm font-semibold"
+            />
+          </div>
+        ))}
+      </div>
       <div className="mt-4 rounded-lg bg-[#FFF0F5] p-3.5">
         <p className="text-sm font-semibold">
-          Recommended size{" "}
+          Quick estimate (add chest and waist for a better size){" "}
           <span className="ml-1 inline-flex rounded bg-[#FF3F6C] px-2 py-0.5 text-sm font-extrabold text-white">
             {sizeRec.recommendedSize}
           </span>
@@ -845,7 +925,7 @@ export default function MyntraFitLoopApp() {
       sizingIssues.find((r) => r.productId === product.id && r.issue === issue)?.count || 0;
     const tight = countOf("Too Tight");
     const loose = countOf("Too Loose");
-    const shift = tight >= 2 && tight > loose ? 1 : loose >= 2 && loose > tight ? -1 : 0;
+    const shift = fit.twin ? 0 : tight >= 2 && tight > loose ? 1 : loose >= 2 && loose > tight ? -1 : 0;
     if (shift) {
       const next = product.sizes.indexOf(fit.size) + shift;
       fit.size = product.sizes[next] || fit.size;
@@ -869,12 +949,15 @@ export default function MyntraFitLoopApp() {
             <span className="font-normal text-[#696E79]">| {product.ratingCount}</span>
           </span>
           <span className="absolute right-2 top-2 rounded-full bg-[#282C3F]/90 px-2.5 py-1 text-[11px] font-bold text-white">
-                        Size {fit.size} · {fit.confidence}%{shift !== 0 && " · buyer feedback"}
+                        {product.slot === "accessory" || product.slot === "footwear" ? fit.size : `Size ${fit.size} · ${fit.confidence}%`}{shift !== 0 && " · buyer feedback"}
           </span>
         </div>
         <div className="flex flex-1 flex-col p-3">
           <p className="text-xs font-extrabold uppercase tracking-wide">{product.brand}</p>
           <h3 className="mt-0.5 line-clamp-1 text-sm font-medium text-[#696E79]">{product.name}</h3>
+          {fit.twin && (
+            <p className="mt-1 text-xs font-bold text-emerald-700">{fit.twin}</p>
+          )}
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-sm font-extrabold">{formatINR(product.price)}</span>
             <span className="text-xs text-[#696E79] line-through">{formatINR(product.mrp)}</span>
